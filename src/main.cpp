@@ -1,76 +1,104 @@
-#include <Arduino.h>
-#include <avr/sleep.h>
+// Servo8Bit Example code
+// Ilya Brutman
 
-#define BUTTON PB4
-#define LED PB3
+#include <avr/io.h>
+#include "Servo8Bit.h"
 
-volatile bool togglestate = 0;
+void delay(uint16_t milliseconds); // forward declaration to the delay function
 
-void setup() {
-  // disable unused pins
-  pinMode(PB0, INPUT_PULLUP);
-  pinMode(PB1, INPUT_PULLUP);
-  pinMode(PB2, INPUT_PULLUP);
-  // PB3 is the led output
-  pinMode(LED,OUTPUT);
-  // PB4 is the button input
-  pinMode(BUTTON, INPUT);
-  // enable PinChangeInterrupt on PB4/PCINT4
-  PCMSK = 1<<BUTTON;
-  GIMSK = 1<<PCIE;
-
-  // power saving
-  PRR = 0b1111;
-
-  // disable watchdog
-  MCUCR = 0;
-  WDTCR = (1<<WDCE)|(1<<WDE);
-  WDTCR = 0;
-
-  // disable ADC
-  ADCSRA &= ~(1<<ADEN); // Disable ADC
-}
-
-void loop() {
-  // enable interrupts
-  sei();
-  // power down, including Brown Out Detection
-  MCUCR = _BV(BODS) | _BV(BODSE);
-  MCUCR = _BV(BODS) | _BV(SE) | _BV(SM1);
-  sleep_cpu();
-
-  // sleeping....
-
-  // woke up!
-  cli();
-  MCUSR = 0;
-
-  // Indicate state on LED
-  digitalWrite(PB3, togglestate);
-  
-  if(togglestate){
-    //Enable watchdog interrupt after 8 seconds
-    WDTCR = (1<<WDCE) | (1<<WDE);
-    WDTCR = (1<<WDIE) | (0<<WDCE) | (1<<WDE) | (1<<WDP3) | (0<<WDP2) | (0<<WDP1) | (1<<WDP0);
-  } else {
-    // disable watchdog
-    WDTCR = (1<<WDCE)|(1<<WDE);
-    WDTCR = 0;
-  }
-}
-
-volatile uint8_t sleepTime = 0;
-
-ISR (PCINT0_vect)
+int main()
 {
-  togglestate = !togglestate;
-  sleepTime = 0;
-}
+  DDRB |= 1 << PB3;
+  PORTB |= 1 << PB3;
 
-ISR (WDT_vect) {
-  sleepTime++;
-  // after 10 minutes
-  if(sleepTime == 75){
-    togglestate = false;
+  Servo8Bit myServo; // create a servo object.
+                     // a maximum of five servo objects can be created
+
+  myServo.attach(4); // attach the servo to pin PB1
+
+  myServo.write(0); // rotate to the 0 degree position
+  delay(2000);      // wait 2 seconds
+
+  myServo.write(180); // rotate to the 180 degree position
+  delay(2000);        // wait 2 seconds
+
+  myServo.write(90); // rotate to the center (90 degree) position
+  delay(2000);       // wait 2 seconds
+
+  // sweep the servo
+  while (1)
+  {
+    PORTB |= 1 << PB3;
+    for (int pos = 0; pos < 180; pos++) // goes from 0 degrees to 180 degrees
+    {                                   // in steps of 1 degree
+      myServo.write(pos);               // tell servo to go to position in variable 'pos'
+      delay(15);                        // waits 15ms for the servo to reach the position
+    }
+
+    delay(500);
+
+    PORTB &= ~(1 << PB3);
+
+    for (int pos = 180; pos > 1; pos--) // goes from 180 degrees to 0 degrees
+    {
+      myServo.write(pos); // tell servo to go to position in variable 'pos'
+      delay(15);          // waits 15ms for the servo to reach the position
+    }
+
+    delay(500);
   }
 }
+
+void delayMicroseconds(uint16_t us)
+{
+#if F_CPU >= 16000000L
+  // for the 16 MHz clock on most Arduino boards
+
+  // for a one-microsecond delay, simply return.  the overhead
+  // of the function call yields a delay of approximately 1 1/8 us.
+  if (--us == 0)
+    return;
+
+  // the following loop takes a quarter of a microsecond (4 cycles)
+  // per iteration, so execute it four times for each microsecond of
+  // delay requested.
+  us <<= 2;
+
+  // account for the time taken in the preceeding commands.
+  us -= 2;
+#else
+  // for the 8 MHz internal clock on the ATmega168
+
+  // for a one- or two-microsecond delay, simply return.  the overhead of
+  // the function calls takes more than two microseconds.  can't just
+  // subtract two, since us is unsigned; we'd overflow.
+  if (--us == 0)
+    return;
+  if (--us == 0)
+    return;
+
+  // the following loop takes half of a microsecond (4 cycles)
+  // per iteration, so execute it twice for each microsecond of
+  // delay requested.
+  us <<= 1;
+
+  // partially compensate for the time taken by the preceeding commands.
+  // we can't subtract any more than this or we'd overflow w/ small delays.
+  us--;
+#endif
+
+  // busy wait
+  __asm__ __volatile__(
+      "1: sbiw %0,1"
+      "\n\t"                         // 2 cycles
+      "brne 1b" : "=w"(us) : "0"(us) // 2 cycles
+  );
+} // end delayMicroseconds
+
+void delay(uint16_t milliseconds)
+{
+  for (uint16_t i = 0; i < milliseconds; i++)
+  {
+    delayMicroseconds(1000);
+  }
+} // end delay
