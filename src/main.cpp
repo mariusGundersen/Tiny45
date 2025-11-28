@@ -8,13 +8,58 @@ void delay(uint16_t milliseconds); // forward declaration to the delay function
 
 int main()
 {
+  // fpwm = ftck1 / (ocr1c + 1);
+  // 50 = (8 000 000 / pscale) / (ocr1c + 1)
+  // 50 / (8 000 000 / pscale) = 1 / (ocr1c + 1)
+  // (8 000 000 / pscale) / 50 = ocr1c + 1
+  // 160 000 / pscale = ocr1c + 1
+  // 160 000 / pscale = 256
+  // pscale = 625 = 16 * 39.0625
+
+  // 160 000 / 1024 = 156.25
+
   DDRB |= 1 << PB3;
   PORTB |= 1 << PB3;
 
-  Servo8Bit myServo; // create a servo object.
+  // Configure PB4 (OC1B) as output
+  DDRB |= (1 << PB4);
+
+  // Timer1 in PWM mode, prescaler 1
+  // Enable timer, disconnect OC1A (PB1) output, enable CK/1024 = 61hz
+  TCCR1 = (1 << PWM1A) | (0 << COM1A0) | (1 << CS13) | (0 << CS12) | (0 << CS11) | (0 << CS10);
+  // Enable PB4 as output, set on 0 , clear on OCR1B
+  GTCCR = (1 << PWM1B) | (1 << COM1B1) | (0 << COM1B0);
+  uint8_t min = 2;
+  uint8_t max = 18;
+  uint8_t period = 156;
+  OCR1B = max;
+  OCR1C = period;
+
+  while (1)
+  {
+    PORTB |= 1 << PB3;
+    /*for (int pos = 0; pos < 31; pos++) // goes from 0 degrees to 180 degrees
+    {                                  // in steps of 1 degree
+      OCR1B = pos;                     // tell servo to go to position in variable 'pos'
+      delay(100);                      // waits 15ms for the servo to reach the position
+    }*/
+
+    delay(500);
+    OCR1B = max;
+
+    PORTB &= ~(1 << PB3);
+
+    delay(500);
+
+    OCR1B = min;
+
+    // delay(100);
+  }
+
+  /*Servo8Bit myServo; // create a servo object.
                      // a maximum of five servo objects can be created
 
-  myServo.attach(4); // attach the servo to pin PB1
+  myServo.attach(4, 500, 2500); // attach the servo to pin PB1
 
   myServo.write(0); // rotate to the 0 degree position
   delay(2000);      // wait 2 seconds
@@ -29,10 +74,10 @@ int main()
   while (1)
   {
     PORTB |= 1 << PB3;
-    for (int pos = 0; pos < 180; pos++) // goes from 0 degrees to 180 degrees
-    {                                   // in steps of 1 degree
-      myServo.write(pos);               // tell servo to go to position in variable 'pos'
-      delay(15);                        // waits 15ms for the servo to reach the position
+    for (int pos = 500; pos < 2500; pos++) // goes from 0 degrees to 180 degrees
+    {                                      // in steps of 1 degree
+      myServo.write(pos);                  // tell servo to go to position in variable 'pos'
+      delay(15);                           // waits 15ms for the servo to reach the position
     }
 
     delay(500);
@@ -46,7 +91,7 @@ int main()
     }
 
     delay(500);
-  }
+  }*/
 }
 
 void delayMicroseconds(uint16_t us)
