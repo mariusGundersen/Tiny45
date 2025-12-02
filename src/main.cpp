@@ -40,8 +40,13 @@ public:
     TCCR1 = (1 << PWM1A) | (0 << COM1A0) | (1 << CS13) | (0 << CS12) | (0 << CS11) | (0 << CS10);
     // Enable PB4 as output, set on 0 , clear on OCR1B
     GTCCR = (1 << PWM1B) | (1 << COM1B1) | (0 << COM1B0);
-    OCR1B = max;
     OCR1C = period;
+    toTheCenter();
+  }
+
+  void toPos(uint8_t v)
+  {
+    OCR1B = (v / (max - min)) + min;
   }
 
   void toTheLeft()
@@ -52,6 +57,11 @@ public:
   void toTheRight()
   {
     OCR1B = min;
+  }
+
+  void toTheCenter()
+  {
+    OCR1B = (min + max) / 2;
   }
 
   bool toggle(bool value)
@@ -76,12 +86,13 @@ int main()
   // setup led to be output, and off
   bitWrite(DDRB, LED_PIN, OUTPUT);
 
-  // setup button to be INPUT
+  // setup button to be INPUT with PULL_HIGH
   bitWrite(DDRB, BUTTON_PIN, INPUT);
+  bitWrite(PORTB, BUTTON_PIN, HIGH);
 
   // enable PinChangeInterrupt on PB1/PCINT1
-  //PCMSK = 1 << BUTTON_PIN;
-  //GIMSK = 1 << PCIE;
+  PCMSK = 1 << BUTTON_PIN;
+  GIMSK = 1 << PCIE;
   /*
     // power saving
     PRR = 0b1111;
@@ -98,17 +109,20 @@ int main()
   // sei();
 
   Servo servo = Servo();
-  servo.toTheLeft();
-  delay(1000);
-  bitWrite(PORTB, LED_PIN, HIGH);
-  servo.toTheRight();
-  delay(1000);
-  bitWrite(PORTB, LED_PIN, LOW);
+  for (uint8_t t = 0; t < 3; t++)
+  {
+    servo.toPos(64);
+    delay(200);
+    bitWrite(PORTB, LED_PIN, HIGH);
+    servo.toPos(192);
+    delay(200);
+    bitWrite(PORTB, LED_PIN, LOW);
+  }
 
   while (1)
   {
     // enable interrupts
-    // sei();
+    sei();
     // power down, including Brown Out Detection
     MCUCR = _BV(BODS) | _BV(BODSE);
     MCUCR = _BV(BODS) | _BV(SE) | _BV(SM1);
@@ -117,32 +131,30 @@ int main()
     PRR = 0b1111;
 
     // disable ADC
-    // ADCSRA &= ~(1 << ADEN); // Disable ADC
+    ADCSRA &= ~(1 << ADEN); // Disable ADC
 
     sleep_cpu();
 
     // sleeping....
 
     // woke up!
-    PRR = 0;
-    // cli();
     // bool wasButtonPressed = bit_is_set(MCUSR, EXTRF);
     MCUSR = 0;
+    // disable power saving
+    PRR = 0;
+    // cli();
 
-    bitWrite(PORTB, LED_PIN, HIGH);
-
-    delay(1000);
-    bitWrite(PORTB, LED_PIN, LOW);
-    delay(1000);
-
-    Servo servo = Servo();
-    servo.toTheLeft();
-    delay(1000);
-    servo.toTheRight();
-    delay(1000);
-
-    if (bitRead(PINB, BUTTON_PIN))
+    for (uint8_t t = 0; t < 3; t++)
     {
+      bitWrite(PORTB, LED_PIN, HIGH);
+      delay(100);
+      bitWrite(PORTB, LED_PIN, LOW);
+      delay(100);
+    }
+
+    if (!bitRead(PINB, BUTTON_PIN))
+    {
+      Servo servo = Servo();
       servoState = servo.toggle(servoState);
       bitWrite(PORTB, LED_PIN, servoState);
       delay(1000);
