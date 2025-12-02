@@ -1,97 +1,213 @@
 // Servo8Bit Example code
 // Ilya Brutman
-
 #include <avr/io.h>
-#include "Servo8Bit.h"
+#include <avr/interrupt.h>
+#include <avr/sleep.h>
+
+#define HIGH 0x1
+#define LOW 0x0
+
+#define INPUT 0x0
+#define OUTPUT 0x1
+
+#define bitRead(value, bit) (((value) >> (bit)) & 0x01)
+#define bitSet(value, bit) ((value) |= (1UL << (bit)))
+#define bitClear(value, bit) ((value) &= ~(1UL << (bit)))
+#define bitWrite(value, bit, bitvalue) (bitvalue ? bitSet(value, bit) : bitClear(value, bit))
+
+#define LED_PIN PB3
+#define SERVO_PIN PB4
+#define BUTTON_PIN PB1
 
 void delay(uint16_t milliseconds); // forward declaration to the delay function
 
-int main()
+class Servo
 {
-  // fpwm = ftck1 / (ocr1c + 1);
-  // 50 = (8 000 000 / pscale) / (ocr1c + 1)
-  // 50 / (8 000 000 / pscale) = 1 / (ocr1c + 1)
-  // (8 000 000 / pscale) / 50 = ocr1c + 1
-  // 160 000 / pscale = ocr1c + 1
-  // 160 000 / pscale = 256
-  // pscale = 625 = 16 * 39.0625
-
-  // 160 000 / 1024 = 156.25
-
-  DDRB |= 1 << PB3;
-  PORTB |= 1 << PB3;
-
-  // Configure PB4 (OC1B) as output
-  DDRB |= (1 << PB4);
-
-  // Timer1 in PWM mode, prescaler 1
-  // Enable timer, disconnect OC1A (PB1) output, enable CK/1024 = 61hz
-  TCCR1 = (1 << PWM1A) | (0 << COM1A0) | (1 << CS13) | (0 << CS12) | (0 << CS11) | (0 << CS10);
-  // Enable PB4 as output, set on 0 , clear on OCR1B
-  GTCCR = (1 << PWM1B) | (1 << COM1B1) | (0 << COM1B0);
+private:
   uint8_t min = 2;
   uint8_t max = 18;
   uint8_t period = 156;
-  OCR1B = max;
-  OCR1C = period;
 
-  while (1)
+public:
+  Servo()
   {
-    PORTB |= 1 << PB3;
-    /*for (int pos = 0; pos < 31; pos++) // goes from 0 degrees to 180 degrees
-    {                                  // in steps of 1 degree
-      OCR1B = pos;                     // tell servo to go to position in variable 'pos'
-      delay(100);                      // waits 15ms for the servo to reach the position
-    }*/
+    // Configure PB4 (OC1B) as output
+    // pinMode(SERVO_PIN, OUTPUT);
+    bitSet(DDRB, SERVO_PIN);
 
-    delay(500);
+    // Timer1 in PWM mode, prescaler 1
+    // Enable timer, disconnect OC1A (PB1) output, enable CK/1024 = 61hz
+    TCCR1 = (1 << PWM1A) | (0 << COM1A0) | (1 << CS13) | (0 << CS12) | (0 << CS11) | (0 << CS10);
+    // Enable PB4 as output, set on 0 , clear on OCR1B
+    GTCCR = (1 << PWM1B) | (1 << COM1B1) | (0 << COM1B0);
     OCR1B = max;
-
-    PORTB &= ~(1 << PB3);
-
-    delay(500);
-
-    OCR1B = min;
-
-    // delay(100);
+    OCR1C = period;
   }
 
-  /*Servo8Bit myServo; // create a servo object.
-                     // a maximum of five servo objects can be created
+  void toTheLeft()
+  {
+    OCR1B = max;
+  }
 
-  myServo.attach(4, 500, 2500); // attach the servo to pin PB1
+  void toTheRight()
+  {
+    OCR1B = min;
+  }
 
-  myServo.write(0); // rotate to the 0 degree position
-  delay(2000);      // wait 2 seconds
+  bool toggle(bool value)
+  {
+    if (value)
+    {
+      toTheLeft();
+    }
+    else
+    {
+      toTheRight();
+    }
+    return !value;
+  }
+};
 
-  myServo.write(180); // rotate to the 180 degree position
-  delay(2000);        // wait 2 seconds
+// global variables
+volatile bool servoState = 0;
 
-  myServo.write(90); // rotate to the center (90 degree) position
-  delay(2000);       // wait 2 seconds
+int main()
+{
+  // setup led to be output, and off
+  bitWrite(DDRB, LED_PIN, OUTPUT);
 
-  // sweep the servo
+  // setup button to be INPUT
+  bitWrite(DDRB, BUTTON_PIN, INPUT);
+
+  // enable PinChangeInterrupt on PB1/PCINT1
+  //PCMSK = 1 << BUTTON_PIN;
+  //GIMSK = 1 << PCIE;
+  /*
+    // power saving
+    PRR = 0b1111;
+
+    // disable watchdog
+    MCUCR = 0;
+    WDTCR = (1 << WDCE) | (1 << WDE);
+    WDTCR = 0;
+
+    // disable ADC
+    ADCSRA &= ~(1 << ADEN); // Disable ADC
+  */
+  bitWrite(PORTB, LED_PIN, LOW);
+  // sei();
+
+  Servo servo = Servo();
+  servo.toTheLeft();
+  delay(1000);
+  bitWrite(PORTB, LED_PIN, HIGH);
+  servo.toTheRight();
+  delay(1000);
+  bitWrite(PORTB, LED_PIN, LOW);
+
   while (1)
   {
-    PORTB |= 1 << PB3;
-    for (int pos = 500; pos < 2500; pos++) // goes from 0 degrees to 180 degrees
-    {                                      // in steps of 1 degree
-      myServo.write(pos);                  // tell servo to go to position in variable 'pos'
-      delay(15);                           // waits 15ms for the servo to reach the position
-    }
+    // enable interrupts
+    // sei();
+    // power down, including Brown Out Detection
+    MCUCR = _BV(BODS) | _BV(BODSE);
+    MCUCR = _BV(BODS) | _BV(SE) | _BV(SM1);
 
-    delay(500);
+    // power saving
+    PRR = 0b1111;
 
-    PORTB &= ~(1 << PB3);
+    // disable ADC
+    // ADCSRA &= ~(1 << ADEN); // Disable ADC
 
-    for (int pos = 180; pos > 1; pos--) // goes from 180 degrees to 0 degrees
+    sleep_cpu();
+
+    // sleeping....
+
+    // woke up!
+    PRR = 0;
+    // cli();
+    // bool wasButtonPressed = bit_is_set(MCUSR, EXTRF);
+    MCUSR = 0;
+
+    bitWrite(PORTB, LED_PIN, HIGH);
+
+    delay(1000);
+    bitWrite(PORTB, LED_PIN, LOW);
+    delay(1000);
+
+    Servo servo = Servo();
+    servo.toTheLeft();
+    delay(1000);
+    servo.toTheRight();
+    delay(1000);
+
+    if (bitRead(PINB, BUTTON_PIN))
     {
-      myServo.write(pos); // tell servo to go to position in variable 'pos'
-      delay(15);          // waits 15ms for the servo to reach the position
+      servoState = servo.toggle(servoState);
+      bitWrite(PORTB, LED_PIN, servoState);
+      delay(1000);
     }
+  }
+}
 
-    delay(500);
-  }*/
+void loop2()
+{
+  // delay(1000);
+  //  digitalWrite(LED_PIN, digitalRead(BUTTON_PIN));
+
+  // delay(1000);
+  bitWrite(PORTB, LED_PIN, LOW);
+  // sei();
+  delay(1000);
+}
+
+void loop()
+{
+  // enable interrupts
+  // sei();
+  // power down, including Brown Out Detection
+  MCUCR = _BV(BODS) | _BV(BODSE);
+  MCUCR = _BV(BODS) | _BV(SE) | _BV(SM1);
+
+  // power saving
+  PRR = 0b1111;
+
+  // disable ADC
+  // ADCSRA &= ~(1 << ADEN); // Disable ADC
+
+  sleep_cpu();
+
+  // sleeping....
+
+  // woke up!
+  PRR = 0;
+  // cli();
+  // bool wasButtonPressed = bit_is_set(MCUSR, EXTRF);
+  MCUSR = 0;
+
+  bitWrite(PORTB, LED_PIN, HIGH);
+
+  delay(1000);
+  bitWrite(PORTB, LED_PIN, LOW);
+  delay(1000);
+
+  Servo servo = Servo();
+  servo.toTheLeft();
+  delay(1000);
+  servo.toTheRight();
+  delay(1000);
+
+  if (bitRead(PINB, BUTTON_PIN))
+  {
+    servoState = servo.toggle(servoState);
+    bitWrite(PORTB, LED_PIN, servoState);
+    delay(1000);
+  }
+}
+
+ISR(PCINT0_vect)
+{
+  // digitalWrite(LED_PIN, HIGH);
 }
 
 void delayMicroseconds(uint16_t us)
@@ -111,7 +227,7 @@ void delayMicroseconds(uint16_t us)
 
   // account for the time taken in the preceeding commands.
   us -= 2;
-#else
+#elif F_CPU >= 8000000UL
   // for the 8 MHz internal clock on the ATmega168
 
   // for a one- or two-microsecond delay, simply return.  the overhead of
@@ -126,6 +242,25 @@ void delayMicroseconds(uint16_t us)
   // per iteration, so execute it twice for each microsecond of
   // delay requested.
   us <<= 1;
+
+  // partially compensate for the time taken by the preceeding commands.
+  // we can't subtract any more than this or we'd overflow w/ small delays.
+  us--;
+#else
+  // for the 1 MHz internal clock on the ATmega168
+
+  // for a one- or two-microsecond delay, simply return.  the overhead of
+  // the function calls takes more than two microseconds.  can't just
+  // subtract two, since us is unsigned; we'd overflow.
+  if (--us == 0)
+    return;
+  if (--us == 0)
+    return;
+
+  // the following loop takes four microseconds (4 cycles)
+  // per iteration, so execute it once for every 4 microsecond of
+  // delay requested.
+  us >>= 2;
 
   // partially compensate for the time taken by the preceeding commands.
   // we can't subtract any more than this or we'd overflow w/ small delays.
