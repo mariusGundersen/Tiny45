@@ -119,6 +119,9 @@ int main()
     bitWrite(PORTB, LED_PIN, LOW);
   }
 
+  servo.toTheLeft();
+  delay(1000);
+
   while (1)
   {
     // enable interrupts
@@ -140,8 +143,7 @@ int main()
     // woke up!
     // bool wasButtonPressed = bit_is_set(MCUSR, EXTRF);
     MCUSR = 0;
-    // disable power saving
-    PRR = 0;
+    // disable interrupts for now
     // cli();
 
     for (uint8_t t = 0; t < 3; t++)
@@ -152,68 +154,20 @@ int main()
       delay(100);
     }
 
-    if (!bitRead(PINB, BUTTON_PIN))
+    bool pinValue = bitRead(PINB, BUTTON_PIN);
+
+    if (!pinValue)
     {
-      Servo servo = Servo();
+      // disable power saving since we need the servo now
+      PRR = 0;
+
+      // Servo servo = Servo();
       servoState = servo.toggle(servoState);
-      bitWrite(PORTB, LED_PIN, servoState);
+      // bitWrite(PORTB, LED_PIN, servoState);
+
+      // wait for the servo to move
       delay(1000);
     }
-  }
-}
-
-void loop2()
-{
-  // delay(1000);
-  //  digitalWrite(LED_PIN, digitalRead(BUTTON_PIN));
-
-  // delay(1000);
-  bitWrite(PORTB, LED_PIN, LOW);
-  // sei();
-  delay(1000);
-}
-
-void loop()
-{
-  // enable interrupts
-  // sei();
-  // power down, including Brown Out Detection
-  MCUCR = _BV(BODS) | _BV(BODSE);
-  MCUCR = _BV(BODS) | _BV(SE) | _BV(SM1);
-
-  // power saving
-  PRR = 0b1111;
-
-  // disable ADC
-  // ADCSRA &= ~(1 << ADEN); // Disable ADC
-
-  sleep_cpu();
-
-  // sleeping....
-
-  // woke up!
-  PRR = 0;
-  // cli();
-  // bool wasButtonPressed = bit_is_set(MCUSR, EXTRF);
-  MCUSR = 0;
-
-  bitWrite(PORTB, LED_PIN, HIGH);
-
-  delay(1000);
-  bitWrite(PORTB, LED_PIN, LOW);
-  delay(1000);
-
-  Servo servo = Servo();
-  servo.toTheLeft();
-  delay(1000);
-  servo.toTheRight();
-  delay(1000);
-
-  if (bitRead(PINB, BUTTON_PIN))
-  {
-    servoState = servo.toggle(servoState);
-    bitWrite(PORTB, LED_PIN, servoState);
-    delay(1000);
   }
 }
 
